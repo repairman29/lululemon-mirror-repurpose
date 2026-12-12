@@ -19,6 +19,10 @@ Wi-Fi, reboot verification, and browser video upload. Start there before
 running installation commands. It documents safe stops and optional helper/OTA
 branches; it is not a claim of clean-room stock-device validation.
 
+Before the first device write, read
+[Firmware identification and safety](docs/FIRMWARE_AND_SAFETY.md): how to
+confirm the supported firmware, what not to do, and troubleshooting.
+
 Already installed? Use the [User guide](docs/user-guide.md).
 
 [GitHub Releases](https://github.com/TimStewartJ/lululemon-mirror-repurpose/releases)

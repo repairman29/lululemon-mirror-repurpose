@@ -6,6 +6,8 @@
 - Preserve a tested rollback path before adding privileged behavior.
 - Never commit proprietary firmware, APKs, credentials, device serials, or
   pairing tokens.
+- Report security vulnerabilities privately through [SECURITY.md](SECURITY.md),
+  never in a public issue or pull request.
 - Keep the normal HOME app useful without the optional system helper.
 - Prefer allowlisted capabilities over shell or arbitrary file APIs.
 - Maintain Android 6/API 23 runtime compatibility.
@@ -20,9 +22,11 @@ python tools/check.py
 
 GitHub CI runs this same gate. A second workflow, `quick-checks.yml`, answers
 a pull request within minutes without the Android SDK: the companion's tests,
-`node --check` over every JavaScript file, the tools' tests, and
+`node --check` over every JavaScript file, the tools' tests,
 `python tools/dashboard_scripts.py`, which finds syntax in the glass's scripts
-that Chromium 44 cannot run. In a fork, GitHub runs no workflow until its
+that Chromium 44 cannot run, and `python tools/check_docs.py`, which finds
+broken relative Markdown links and documented wrapper commands the Python CLIs
+no longer define. In a fork, GitHub runs no workflow until its
 owner enables Actions on the repository's Actions tab. SDK setup requests `platform-tools`, then
 explicitly installs Android SDK Platform 35 and Build Tools 35.0.0. The legacy
 SDK `tools` package is not needed and must not be part of the bootstrap request.

@@ -98,6 +98,10 @@ not match.
 The [getting-started guide](docs/getting-started.md) includes the required
 [recovery precautions](docs/recovery.md) before installation.
 
+The [security policy](SECURITY.md) sets out the LAN threat model, the
+supported components, and how to report a vulnerability privately rather than
+in a public issue.
+
 ## Project status
 
 Mirror Home is a device-validated standalone appliance. It serves its own

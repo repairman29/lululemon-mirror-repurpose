@@ -4,6 +4,7 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
+import android.annotation.TargetApi;
 import android.Manifest;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
@@ -28,6 +29,7 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.animation.AccelerateDecelerateInterpolator;
 import android.webkit.ConsoleMessage;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebResourceError;
@@ -63,6 +65,20 @@ public final class MainActivity extends Activity {
     private static final String BUILT_IN_DASHBOARD_URL =
             "http://127.0.0.1:8787/dashboard/custom.html";
     private static final int TEXT_COLOR = Color.rgb(245, 242, 236);
+    /** What the page measures of itself; see {@link DashboardSurface#probed}. */
+    private static final String PAGE_VIEWPORT_PROBE =
+            "(function(){return [window.innerWidth,window.innerHeight,"
+                    + "window.devicePixelRatio||1].join('|');}())";
+    /**
+     * Tells the page its window was resized, which the built-in dashboard
+     * answers by laying itself out and drawing again. Chromium 44 has the
+     * Event constructor; the fallback is for anything older.
+     */
+    private static final String PAGE_RELAYOUT =
+            "(function(){try{var e;try{e=new Event('resize');}catch(x){"
+                    + "e=document.createEvent('UIEvents');"
+                    + "e.initUIEvent('resize',true,false,window,0);}"
+                    + "window.dispatchEvent(e);}catch(x){}}())";
 
     private final Handler statusHandler = new Handler(Looper.getMainLooper());
     private final Handler dashboardHandler = new Handler(Looper.getMainLooper());
@@ -130,10 +146,14 @@ public final class MainActivity extends Activity {
                 requestCameraPermissionIfNeeded();
             } else if (WifiDirectOnboarding.ACTION_STATE_CHANGED.equals(intent.getAction())) {
                 renderDashboard();
+            } else if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                // The window's surface goes with the display; see DashboardSurface.
+                DashboardSurface.surfaceLost();
             }
         }
     };
     private final ScreenCapture.Source screenSource = this::drawGlass;
+    private final Runnable viewportProbe = this::probeViewport;
     private final Runnable refreshGlass = () -> {
         if (this.webDashboard != null) {
             // A dashboard of someone's own has no such function, and is left to look when it does.
@@ -272,6 +292,7 @@ public final class MainActivity extends Activity {
         filter.addAction(WifiManager.WIFI_STATE_CHANGED_ACTION);
         filter.addAction(AutomationManager.ACTION_STATE_CHANGED);
         filter.addAction(WifiDirectOnboarding.ACTION_STATE_CHANGED);
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerReceiver(stateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -292,11 +313,19 @@ public final class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         ActivityDiagnostics.started();
+        if (webDashboard != null) {
+            webDashboard.onResume();
+        }
     }
 
     @Override
     protected void onStop() {
         ActivityDiagnostics.stopped();
+        DashboardSurface.surfaceLost();
+        if (webDashboard != null) {
+            // Animations and other work the page cannot be seen doing; its scripts keep running.
+            webDashboard.onPause();
+        }
         super.onStop();
     }
 
@@ -319,6 +348,8 @@ public final class MainActivity extends Activity {
         updateSleepVisibility();
         updateAmbientVideoState();
         requestCameraPermissionIfNeeded();
+        applySurfaceAction(DashboardSurface.resumed(
+                webDashboard != null, SystemClock.elapsedRealtime()));
     }
 
     @Override
@@ -355,6 +386,7 @@ public final class MainActivity extends Activity {
         statusHandler.removeCallbacks(statusRefresh);
         scheduleHandler.removeCallbacks(scheduleCheck);
         dashboardHandler.removeCallbacks(dashboardRetry);
+        dashboardHandler.removeCallbacks(viewportProbe);
         ScreenCapture.detach(screenSource);
         GlassCaption.detach(captionGlass);
         GlassCaption.detachRefresh(refreshGlass);
@@ -648,6 +680,10 @@ public final class MainActivity extends Activity {
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // The dashboard sizes its own text for the glass. Android's font scale on
+        // top of that would push lines out of their boxes and cut them off.
+        settings.setTextZoom(100);
+        DashboardSurface.created(settings.getTextZoom());
         webDashboard.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
@@ -656,6 +692,8 @@ public final class MainActivity extends Activity {
                         "(function(){return [document.readyState,location.href,"
                                 + "typeof window.MirrorRenderer].join('|');}())",
                         DashboardDiagnostics::recordPageProbe);
+                // Whether the page fits its view, for the health report.
+                probeViewport();
                 if (loadedDashboardUrl.equals(url)) {
                     dashboardOffline = false;
                     dashboardHandler.removeCallbacks(dashboardRetry);
@@ -690,6 +728,30 @@ public final class MainActivity extends Activity {
                     showOfflineDashboard();
                 }
             }
+
+            /**
+             * Android 8 and later end a WebView's renderer to free memory, or
+             * when it crashes; without this the whole app would end with it.
+             * The Mirror's Android 6 keeps the renderer in the app's process.
+             */
+            @Override
+            @TargetApi(26)
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                boolean crashed = detail.didCrash();
+                DashboardSurface.rendererGone(crashed);
+                DashboardDiagnostics.recordFailure(
+                        "renderer-gone",
+                        loadedDashboardUrl,
+                        crashed ? "crashed" : "ended by Android");
+                if (view == webDashboard) {
+                    // A WebView whose renderer is gone draws nothing more: build it again.
+                    removeDashboardView();
+                    dashboardHandler.post(MainActivity.this::renderDashboard);
+                } else {
+                    view.destroy();
+                }
+                return true;
+            }
         });
         final WebView page = webDashboard;
         webDashboard.setWebChromeClient(new WebChromeClient() {
@@ -711,6 +773,18 @@ public final class MainActivity extends Activity {
                 ambientDashboardSelected ? Color.TRANSPARENT : Color.BLACK);
         renderedAmbientDashboardSelected = ambientDashboardSelected;
         loadedDashboardUrl = dashboardUrl;
+        webDashboard.addOnLayoutChangeListener((view, left, top, right, bottom,
+                oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (view == webDashboard) {
+                applySurfaceAction(DashboardSurface.laidOut(
+                        right - left,
+                        bottom - top,
+                        getResources().getDisplayMetrics().density,
+                        view.isHardwareAccelerated(),
+                        view.getLayerType(),
+                        SystemClock.elapsedRealtime()));
+            }
+        });
         setDashboardView(webDashboard);
         webDashboard.loadUrl(dashboardUrl);
     }
@@ -729,6 +803,7 @@ public final class MainActivity extends Activity {
         nativeStatus = null;
         nativeCode = null;
         dashboardHandler.removeCallbacks(dashboardRetry);
+        dashboardHandler.removeCallbacks(viewportProbe);
         dashboardOffline = false;
         if (dashboardView != null) {
             root.removeView(dashboardView);
@@ -748,6 +823,39 @@ public final class MainActivity extends Activity {
             leaving.stopLoading();
             leaving.destroy();
         }
+    }
+
+    /**
+     * Has the dashboard draw again after its surface came back or changed
+     * size, then measures shortly after whether the page fits it.
+     */
+    private void applySurfaceAction(DashboardSurface.Action action) {
+        if (action != DashboardSurface.Action.REPAINT || webDashboard == null) {
+            return;
+        }
+        webDashboard.invalidate();
+        webDashboard.evaluateJavascript(PAGE_RELAYOUT, null);
+        dashboardHandler.removeCallbacks(viewportProbe);
+        dashboardHandler.postDelayed(viewportProbe, DashboardSurface.PROBE_DELAY_MS);
+    }
+
+    private void probeViewport() {
+        final WebView page = webDashboard;
+        if (page == null) {
+            return;
+        }
+        page.evaluateJavascript(PAGE_VIEWPORT_PROBE, value -> {
+            if (page != webDashboard) {
+                return;
+            }
+            // Only Mirror Home's own page is loaded again; the offline page and
+            // a dashboard of someone's own are only reported on.
+            boolean builtIn = BUILT_IN_DASHBOARD_URL.equals(loadedDashboardUrl) && !dashboardOffline;
+            if (DashboardSurface.probed(value, builtIn, SystemClock.elapsedRealtime())
+                    == DashboardSurface.Action.RELOAD) {
+                page.reload();
+            }
+        });
     }
 
     private void showOfflineDashboard() {

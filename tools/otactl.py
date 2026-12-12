@@ -49,6 +49,30 @@ class OtaUnreachableError(OtaClientError):
     """The supervisor did not answer; it may be busy, restarting or gone."""
 
 
+def json_object(payload: bytes, what: str) -> dict:
+    """The JSON object a reply holds, or an OtaClientError that says it held none."""
+    try:
+        value = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise OtaClientError(f"{what} returned invalid JSON") from error
+    if not isinstance(value, dict):
+        raise OtaClientError(f"{what} returned JSON that is not an object")
+    return value
+
+
+def tcp_port(value: object) -> int:
+    """A TCP port from a token file or a reply, or an OtaClientError."""
+    if isinstance(value, bool):
+        raise OtaClientError(f"OTA port is invalid: {value!r}")
+    try:
+        port = int(value)
+    except (TypeError, ValueError) as error:
+        raise OtaClientError(f"OTA port is invalid: {value!r}") from error
+    if not 1 <= port <= 65535:
+        raise OtaClientError(f"OTA port is out of range: {port}")
+    return port
+
+
 def canonical_request(
     method: str,
     path: str,
@@ -93,7 +117,12 @@ def signed_headers(
 
 class OtaClient:
     def __init__(self, host: str, token: str, port: int = 8791):
-        address = ipaddress.ip_address(host)
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError as error:
+            raise OtaClientError(
+                f"OTA host must be a private or loopback IPv4 address, not {host!r}"
+            ) from error
         if address.version != 4 or not (address.is_private or address.is_loopback):
             raise OtaClientError("OTA host must be a private or loopback IPv4 address")
         if not token:
@@ -131,8 +160,8 @@ class OtaClient:
         except urllib.error.HTTPError as error:
             payload = error.read()
             try:
-                message = json.loads(payload.decode("utf-8")).get("error", "")
-            except (UnicodeDecodeError, json.JSONDecodeError):
+                message = json_object(payload, "OTA supervisor").get("error", "")
+            except OtaClientError:
                 message = payload.decode("utf-8", errors="replace")
             raise OtaClientError(
                 f"OTA request failed ({error.code}): {message or error.reason}"
@@ -146,10 +175,7 @@ class OtaClient:
             raise OtaUnreachableError(
                 f"Lost the connection to the OTA supervisor: {error or type(error).__name__}"
             ) from error
-        try:
-            return json.loads(payload.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise OtaClientError("OTA supervisor returned invalid JSON") from error
+        return json_object(payload, "OTA supervisor")
 
     def status(self) -> dict:
         return self.request("GET", "/api/v1/status")
@@ -257,12 +283,18 @@ def raw_request(
     )
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
-            return json.loads(response.read().decode("utf-8"))
+            payload = response.read()
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")
         raise OtaClientError(f"OTA provisioning failed ({error.code}): {detail}") from error
     except urllib.error.URLError as error:
         raise OtaClientError(f"Unable to reach OTA supervisor: {error.reason}") from error
+    except (OSError, http.client.HTTPException) as error:
+        # A read that timed out, a reset, or a reply cut short.
+        raise OtaClientError(
+            f"Lost the connection to the OTA supervisor: {error or type(error).__name__}"
+        ) from error
+    return json_object(payload, "OTA supervisor")
 
 
 def wifi_address(device: Device) -> str:
@@ -276,9 +308,11 @@ def wifi_address(device: Device) -> str:
 def write_secret_file(path: pathlib.Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(content, encoding="utf-8")
-    if os.name != "nt":
-        os.chmod(temporary, 0o600)
+    # Created owner-only, so the secret is never readable by others, even briefly.
+    temporary.unlink(missing_ok=True)
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(content)
     temporary.replace(path)
 
 
@@ -359,7 +393,7 @@ def provision(
             raise OtaClientError("OTA supervisor returned an invalid token")
         config = {
             "host": resolved_host,
-            "port": int(provisioned.get("port", 8791)),
+            "port": tcp_port(provisioned.get("port", 8791)),
             "token": token,
             "fingerprint": device.property("ro.build.fingerprint"),
             "createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -395,13 +429,15 @@ def load_config(path: pathlib.Path, host: str | None) -> tuple[OtaClient, dict]:
         config = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise OtaClientError(f"Unable to read OTA token file: {path}") from error
+    if not isinstance(config, dict):
+        raise OtaClientError(f"OTA token file does not hold a JSON object: {path}")
     resolved_host = host or config.get("host")
     if not isinstance(resolved_host, str):
         raise OtaClientError("OTA host is missing")
     token = config.get("token")
     if not isinstance(token, str):
         raise OtaClientError("OTA token is missing")
-    return OtaClient(resolved_host, token, int(config.get("port", 8791))), config
+    return OtaClient(resolved_host, token, tcp_port(config.get("port", 8791))), config
 
 
 def deprovision(serial: str | None, token_file: pathlib.Path) -> dict:

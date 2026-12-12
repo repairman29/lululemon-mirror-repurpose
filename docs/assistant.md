@@ -23,6 +23,10 @@ companion works as before. The companion in this repository is in
 [`companion/`](../companion/README.md), which says how to install it and
 what it can do.
 
+> Mirror Home 2.3.0 is not released yet. Until it is, install Mirror Home
+> built from `main`. Such a build still reports version 2.2.0, because the
+> version is raised only when a release is made.
+
 ## What it is like
 
 The Mirror never speaks. All of it happens in a panel low on the glass,

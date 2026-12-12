@@ -8,7 +8,9 @@ import subprocess
 import tempfile
 import unittest
 import urllib.error
+import struct
 import zipfile
+import zlib
 from unittest import mock
 
 import sys
@@ -16,7 +18,7 @@ import sys
 TOOLS = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
-from janus_wrap import expected_apk_hash, write_guarded
+from janus_wrap import create_polyglot, expected_apk_hash, write_guarded
 from mirrorctl import (
     DeviceStateUnknownError,
     install_apk_verified,
@@ -392,6 +394,77 @@ pending unauthorized
             )
             with self.assertRaisesRegex(ValueError, "hash does not match"):
                 write_guarded(dex, apk, root / "out.apk", profile, "pkg")
+
+
+class PolyglotTest(unittest.TestCase):
+    """create_polyglot prepends a DEX to an APK and rewrites both headers."""
+
+    @staticmethod
+    def _dex(payload_size: int = 104) -> bytes:
+        return b"dex\n035\x00" + b"\x00" * payload_size
+
+    @staticmethod
+    def _apk(root: pathlib.Path, entries=(("AndroidManifest.xml", b"manifest"),)) -> pathlib.Path:
+        apk = root / "source.apk"
+        with zipfile.ZipFile(apk, "w") as archive:
+            for name, data in entries:
+                archive.writestr(name, data)
+        return apk
+
+    def test_output_is_a_valid_apk_whose_entries_survive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            dex = root / "classes.dex"
+            dex.write_bytes(self._dex())
+            apk = self._apk(root, (("AndroidManifest.xml", b"manifest"), ("classes2.dex", b"x" * 64)))
+
+            combined = create_polyglot(dex, apk)
+
+            out = root / "out.apk"
+            out.write_bytes(combined)
+            self.assertTrue(combined.startswith(b"dex\n"))
+            self.assertTrue(zipfile.is_zipfile(out))
+            with zipfile.ZipFile(out) as archive:
+                self.assertEqual(archive.namelist(), ["AndroidManifest.xml", "classes2.dex"])
+                self.assertEqual(archive.read("AndroidManifest.xml"), b"manifest")
+                self.assertEqual(archive.read("classes2.dex"), b"x" * 64)
+
+    def test_dex_header_is_rewritten_so_the_whole_file_is_one_dex(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            dex = root / "classes.dex"
+            dex.write_bytes(self._dex())
+            apk = self._apk(root)
+
+            combined = create_polyglot(dex, apk)
+
+            # The DEX file_size, signature and checksum must describe the whole polyglot,
+            # not just the original DEX, or the runtime rejects it.
+            self.assertEqual(struct.unpack_from("<I", combined, 32)[0], len(combined))
+            self.assertEqual(combined[12:32], hashlib.sha1(combined[32:]).digest())
+            self.assertEqual(
+                struct.unpack_from("<I", combined, 8)[0],
+                zlib.adler32(combined[12:]) & 0xFFFFFFFF,
+            )
+
+    def test_payload_that_is_not_a_dex_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            dex = root / "classes.dex"
+            dex.write_bytes(b"PK\x03\x04not a dex")
+            apk = self._apk(root)
+            with self.assertRaisesRegex(ValueError, "not a DEX file"):
+                create_polyglot(dex, apk)
+
+    def test_source_that_is_not_a_zip_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            dex = root / "classes.dex"
+            dex.write_bytes(self._dex())
+            apk = root / "source.apk"
+            apk.write_bytes(b"dex\n035\x00 this is not a zip")
+            with self.assertRaisesRegex(ValueError, "not a valid ZIP/APK"):
+                create_polyglot(dex, apk)
 
 
 if __name__ == "__main__":

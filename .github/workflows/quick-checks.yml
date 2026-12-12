@@ -63,6 +63,9 @@ jobs:
       - name: Check that the glass's scripts run in Chromium 44
         run: python tools/dashboard_scripts.py
 
+      - name: Check the documentation for broken links and stale commands
+        run: python tools/check_docs.py
+
       - name: Check the Python tools compile
         run: python -m compileall -q tools
 

@@ -3230,7 +3230,36 @@ def check_wakes_display(ctx: Context) -> None:
         f"The dashboard was created again: {after['activity']}",
     )
     ctx.wait_dashboard()
+    surface = surface_recovered(ctx, before["dashboard"].get("surface") or {})
+    ctx.note("surfaceRepaints", surface["repaints"])
+    ctx.note("surfaceReloads", surface["reloads"])
+    ctx.note("viewport", surface["viewport"])
     ctx.wait_lit("wakes-display")
+
+
+def surface_recovered(ctx: Context, before: dict) -> dict:
+    """The dashboard drew again on the surface the display came back with, and fits it.
+
+    A WebView left alone after its surface was taken away can show tiles from
+    before, cut off or banded, until something on the page changes.
+    """
+    require(before, "The health report says nothing of the dashboard's surface (dashboard.surface)")
+
+    def settled():
+        surface = ctx.health()["dashboard"].get("surface") or {}
+        repainted = (surface.get("surfaceLosses", 0) > before["surfaceLosses"]
+                     and surface.get("repaints", 0) > before["repaints"])
+        return surface if repainted and surface.get("viewport") and surface.get("viewportMatched") else None
+
+    try:
+        surface = wait_for("the dashboard to draw again and fit its view after the display woke", settled, timeout=15)
+    except CheckFailed:
+        raise CheckFailed(
+            "The dashboard did not draw again to fit its view after the display woke: "
+            f"{ctx.health()['dashboard'].get('surface')}"
+        ) from None
+    require(surface["textZoom"] == 100, f"Android's font scale reaches the dashboard: textZoom {surface['textZoom']}")
+    return surface
 
 
 def check_cold_start(ctx: Context) -> None:

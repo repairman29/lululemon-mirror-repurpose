@@ -18,7 +18,12 @@ Run the complete local gate:
 python tools/check.py
 ```
 
-GitHub CI runs this same gate. SDK setup requests `platform-tools`, then
+GitHub CI runs this same gate. A second workflow, `quick-checks.yml`, answers
+a pull request within minutes without the Android SDK: the companion's tests,
+`node --check` over every JavaScript file, the tools' tests, and
+`python tools/dashboard_scripts.py`, which finds syntax in the glass's scripts
+that Chromium 44 cannot run. In a fork, GitHub runs no workflow until its
+owner enables Actions on the repository's Actions tab. SDK setup requests `platform-tools`, then
 explicitly installs Android SDK Platform 35 and Build Tools 35.0.0. The legacy
 SDK `tools` package is not needed and must not be part of the bootstrap request.
 Optional artwork tests skip when their Python or GPU dependencies are absent;
@@ -38,7 +43,8 @@ python tools/check.py --emulator    # the gate and the suite together
 ```
 
 Dashboard scripts (`mirror.js`, `custom.js`, `offline.js`) run in Chromium 44:
-no arrow functions, `let`, `const` or `Object.assign`. The suite fails on any
+no arrow functions, `let`, `const` or `Object.assign`
+(`python tools/dashboard_scripts.py` checks). The suite fails on any
 script error the glass logs. When a change adds behaviour the suite could
 observe, add a check for it to `tools/validate.py` and to the table in the
 guide.

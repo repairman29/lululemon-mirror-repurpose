@@ -264,8 +264,10 @@ stores the key in its settings and never shows it again.
 1. Get [voice commands](voice.md#setting-it-up) working first. The
    assistant uses the same recogniser and the same microphone permission.
 2. Install the companion on a computer that is always on, and pair it with
-   the Mirror: see [`companion/README.md`](../companion/README.md). It
-   prints its address and its key.
+   the Mirror: see [`companion/README.md`](../companion/README.md).
+   `node src/cli.js secret` prints its key. Its address is
+   `http://THIS_MACHINE:8790`: the computer's address on your network and
+   the companion's port, which is `listen.port` in its config.
 3. In the controls, open **Settings > Assistant**, enter the address and
    the key, choose **Save companion** and switch **Assistant** on. From a
    computer the same is one request:

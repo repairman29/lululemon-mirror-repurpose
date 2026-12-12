@@ -12,6 +12,10 @@
   file, which close GHSA-27r3-jxmh-p828 and GHSA-rxp7-6hxx-x8q5. Both come
   in only through the MCP SDK that the tests use, so a running companion was
   never exposed.
+- Compile the System Helper against SDK Platform 35, as every other module
+  is. It alone asked for Platform 34, which the setup guide, the contributing
+  guide and CI never install, so a computer set up as they describe could
+  fail to build it.
 - Bring the Mirror back to its Wi-Fi network when Android does not. One
   evening a Mirror stood for hours with its network a room away, showing
   its setup screen, until somebody looked: Mirror Home only asked Android to

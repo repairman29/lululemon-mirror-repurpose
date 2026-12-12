@@ -25,7 +25,9 @@ assistant, which is the companion's other job and can be left out.
 
 ## What you need
 
-- Mirror Home 2.3.0 or later on the Mirror.
+- Mirror Home 2.3.0 or later on the Mirror. 2.3.0 is not released yet: until
+  it is, build Mirror Home from `main`, which still reports 2.2.0 (see
+  [the assistant](assistant.md)).
 - Node.js 24 on the machine that runs the companion.
 - The companion's packages, and a pairing with the Mirror. In `companion/`:
 

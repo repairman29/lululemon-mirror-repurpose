@@ -153,7 +153,17 @@ export function createServer({ secret, assistant, proactive, activity, queue, he
 
   return http.createServer((request, response) => {
     const started = clock.now();
-    const url = new URL(request.url ?? "/", "http://companion");
+    // A request line such as "GET //" is no address at all. Thrown here, outside
+    // the chain below, it would end the companion for anyone on the network
+    // before the secret was even asked for.
+    const url = URL.parse(request.url ?? "/", "http://companion");
+    if (!url) {
+      response.setHeader("Connection", "close");
+      send(response, 400, { error: "The request's address could not be read." });
+      request.resume();
+      log("request.refused", { status: 400, detail: "unreadable address" });
+      return;
+    }
     const program = url.pathname === "/mcp";
     // At /mcp a refusal is written as a JSON-RPC error, which is where a client of that protocol looks.
     const refusal = (message) => (program ? rpcFailure(null, -32000, message) : { error: message });

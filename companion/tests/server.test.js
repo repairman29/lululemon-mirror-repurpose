@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import net from "node:net";
 import test from "node:test";
 import { writeWav } from "../src/wav.js";
 import { until } from "./fakes/clock.js";
@@ -32,6 +33,25 @@ test("an unknown route is 404 and a wrong method is 405", async (t) => {
   assert.equal((await call("POST", "/v1/health", { body: "{}" })).status, 405);
   assert.equal((await call("GET", "/v1/ask")).status, 405);
   assert.equal((await call("GET", "/v1/utterance")).status, 405);
+});
+
+test("an address that cannot be read is a 400, and the companion goes on answering", async (t) => {
+  const { call, running } = await startCompanion(t);
+  for (const target of ["//", "//a:b", "//x:99999"]) {
+    // fetch() would tidy such an address up, so the request line is written by hand.
+    const reply = await new Promise((resolve, reject) => {
+      const socket = net.connect(running.port, "127.0.0.1", () => {
+        socket.end(`GET ${target} HTTP/1.1\r\nHost: companion\r\n\r\n`);
+      });
+      let text = "";
+      socket.on("data", (chunk) => (text += chunk));
+      socket.on("end", () => resolve(text));
+      socket.on("error", reject);
+    });
+    assert.match(reply, /^HTTP\/1\.1 400 /, target);
+    assert.match(reply, /"error":"The request's address could not be read\."/, target);
+  }
+  assert.equal((await call("GET", "/v1/health")).status, 200);
 });
 
 test("health reports every part from what is known, without asking anyone", async (t) => {

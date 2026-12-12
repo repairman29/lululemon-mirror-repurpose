@@ -35,7 +35,9 @@ Protocol. See [For other agents: MCP](#for-other-agents-mcp).
   The companion is tied to none of them. See
   [Choosing a model](#choosing-a-model).
 - Mirror Home 2.3.0 or later on the mirror, with the companion's address and
-  secret entered in its controls.
+  secret entered in its controls. 2.3.0 is not released yet: until it is,
+  build Mirror Home from `main`, which still reports 2.2.0 (see
+  [the assistant](../docs/assistant.md)).
 
 ## Install
 

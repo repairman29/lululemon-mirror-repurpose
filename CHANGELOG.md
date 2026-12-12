@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Keep the companion running when a request names no address it can read.
+  A request line such as `GET //`, which one line of text from anyone on the
+  network sends, threw before the companion asked for its secret and outside
+  the handling of every other mistake, so the process ended and lost what it
+  held in memory until systemd started it again. Such a request is now
+  answered with 400, and the next one is served as before.
+- Take `body-parser` 2.4.0 and `ip-address` 10.7.7 into the companion's lock
+  file, which close GHSA-27r3-jxmh-p828 and GHSA-rxp7-6hxx-x8q5. Both come
+  in only through the MCP SDK that the tests use, so a running companion was
+  never exposed.
 - Bring the Mirror back to its Wi-Fi network when Android does not. One
   evening a Mirror stood for hours with its network a room away, showing
   its setup screen, until somebody looked: Mirror Home only asked Android to

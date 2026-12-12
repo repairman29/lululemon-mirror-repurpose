@@ -76,6 +76,12 @@ def healthy_report():
             "consoleErrors": 0, "recentConsoleErrors": [], "phase": "page-finished",
             "url": "http://127.0.0.1:8787/dashboard/custom.html",
             "pageComplete": True, "rendererPresent": True,
+            "surface": {
+                "surfaceLosses": 0, "repaints": 0, "reloads": 0, "sizeChanges": 0,
+                "viewportMismatches": 0, "viewportMatched": True, "viewport": "411.42856|731.4286|2.625",
+                "textZoom": 100, "hardwareAccelerated": True, "layerType": "none",
+                "renderersGone": 0, "rendererCrashes": 0,
+            },
         },
         "api": {"unhandledErrors": 0},
         "clock": {"source": "bundled", "nextChange": {"at": NOVEMBER_FIRST_CHANGE, "utcOffsetMinutes": -480}},
@@ -2074,7 +2080,7 @@ class Glass:
     def __init__(
         self, clock, *, returns_after=13, wakes_after=3, attended=False, stock_launcher=True,
         root=True, by_keeper=True, duplicates=False, keeps_focus=False, wakefulness=None,
-        ends_other_home=True, goes_with_it=False,
+        ends_other_home=True, goes_with_it=False, repaints=True, fits=True, text_zoom=100,
     ):
         self.clock = clock
         self.ends_other_home = ends_other_home
@@ -2103,6 +2109,12 @@ class Glass:
         self.reason = ""
         self.last_front = ""
         self.locked = False
+        # What the dashboard's WebView makes of losing its surface; see DashboardSurface.
+        self.repaints_on_wake = repaints
+        self.fits = fits
+        self.text_zoom = text_zoom
+        self.surface_losses = 0
+        self.repaints = 0
         self.api = FakeApi()
         self.api.call = self.call
         self.adb = FakeAdb([frame(255)])
@@ -2163,6 +2175,7 @@ class Glass:
             self.awake = False
             self.since = self.clock.now
             self.pauses += 1
+            self.surface_losses += 1
         elif arguments == ("input", "keyevent", validate.KEY_WAKEUP):
             self.awake = True
         elif "/sys/power/wake_lock" in arguments[0]:
@@ -2181,6 +2194,7 @@ class Glass:
             self.awake = True
             self.wake_ups += 1
             self.reason = "asleep"
+            self.repaints += 1 if self.repaints_on_wake else 0
         if self.awake and self.front and self.returns_after is not None and waited >= self.returns_after:
             self.last_front = f"{self.front}/.Launcher, dev.mirror.repurpose/.MainActivity"
             self.front = ""
@@ -2210,6 +2224,10 @@ class Glass:
         )
         report["device"]["power"]["interactive"] = self.awake
         report["device"]["display"]["on"] = self.awake
+        report["dashboard"]["surface"].update(
+            surfaceLosses=self.surface_losses, repaints=self.repaints, textZoom=self.text_zoom,
+            viewportMatched=self.fits, viewport="411.42856|731.4286|2.625" if self.fits else "731|411|2.625",
+        )
         return Reply(200, report, {})
 
 
@@ -2338,6 +2356,35 @@ class WakesDisplayTest(unittest.TestCase):
 
     def test_android_must_agree_that_it_is_awake(self):
         self.failing(CheckFailed, "Android reports itself Asleep", wakefulness="Asleep")
+
+    def test_the_dashboard_draws_again_on_the_surface_it_wakes_to(self):
+        _, ctx = self.run_check()
+        self.assertEqual(1, ctx.details["surfaceRepaints"])
+        self.assertEqual(0, ctx.details["surfaceReloads"])
+        self.assertEqual("411.42856|731.4286|2.625", ctx.details["viewport"])
+
+    def test_a_dashboard_left_with_the_tiles_from_before_fails(self):
+        self.failing(CheckFailed, "did not draw again to fit its view after the display woke", repaints=False)
+
+    def test_a_dashboard_that_does_not_fit_its_view_after_waking_fails(self):
+        self.failing(CheckFailed, "'viewport': '731|411|2.625'", fits=False)
+
+    def test_androids_font_scale_must_not_reach_the_dashboard(self):
+        self.failing(CheckFailed, "textZoom 130", text_zoom=130)
+
+    def test_a_build_that_does_not_report_its_surface_fails(self):
+        glass = Glass(fake_time(self))
+        call = glass.call
+
+        def without_surface(*arguments, **options):
+            reply = call(*arguments, **options)
+            del reply.body["dashboard"]["surface"]
+            return reply
+
+        glass.api.call = without_surface
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(CheckFailed, r"says nothing of the dashboard's surface"):
+                validate.check_wakes_display(glass.context(directory))
 
 
 class FrozenEmulatorTest(unittest.TestCase):

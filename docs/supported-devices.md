@@ -2,6 +2,8 @@
 
 Start with [Getting started](getting-started.md) for installation. A matching
 chassis or SoC is not enough; authorized ADB must confirm the exact firmware.
+[Firmware identification and safety](FIRMWARE_AND_SAFETY.md) explains how to
+check it and lists the actions that can leave a unit unrecoverable.
 
 ## `ifc6309-mirror-329`
 

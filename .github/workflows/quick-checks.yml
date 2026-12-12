@@ -1,0 +1,73 @@
+# Fast checks that need no Android SDK, so a pull request hears back in a
+# minute or two. The complete gate (tools/check.py, Gradle and the Android 6
+# emulator suite) stays in ci.yml.
+name: Quick checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quick-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  companion:
+    name: Companion tests and script syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: companion/package-lock.json
+
+      # Every script that ships, whether it runs in Node, on the glass or on a phone.
+      - name: Check the syntax of every JavaScript file
+        run: |
+          status=0
+          while IFS= read -r -d '' file; do
+            node --check "$file" || status=1
+          done < <(git ls-files -z -- '*.js' '*.mjs')
+          exit "$status"
+
+      - name: Install the companion's dependencies
+        working-directory: companion
+        run: npm ci --no-audit --no-fund
+
+      - name: Run the companion's tests
+        working-directory: companion
+        run: node --test
+
+  tools:
+    name: Tools tests and dashboard syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check that the glass's scripts run in Chromium 44
+        run: python tools/dashboard_scripts.py
+
+      - name: Check the Python tools compile
+        run: python -m compileall -q tools
+
+      - name: Run the tools' tests
+        run: python -m unittest discover -s tools/tests
+
+      - name: Check for whitespace errors
+        run: git diff --check "$(git hash-object -t tree /dev/null)" HEAD

@@ -9,7 +9,7 @@ def trustedHomeCertificate = providers
 
 android {
     namespace "co.mirror.datacap"
-    compileSdk 34
+    compileSdk 35
 
     defaultConfig {
         applicationId "co.mirror.datacap"

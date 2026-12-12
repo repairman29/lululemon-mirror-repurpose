@@ -90,6 +90,20 @@ def copy_text(api: validate.Api, name: str) -> bytes:
     return reply.body
 
 
+def log_file_name(name: object) -> str:
+    """A copy's name, if it is a plain file name that stays inside the save directory."""
+    if (
+        not isinstance(name, str)
+        or name in {"", ".", ".."}
+        or "/" in name
+        or "\\" in name
+        or "\0" in name
+        or pathlib.PureWindowsPath(name).drive
+    ):
+        raise SystemExit(f"The Mirror named a copy of its log {name!r}, which is not a plain file name.")
+    return name
+
+
 def save(api: validate.Api, journal: dict, directory: pathlib.Path) -> list[pathlib.Path]:
     """Writes the journal and every copy of the log into a directory; what it wrote."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -97,8 +111,9 @@ def save(api: validate.Api, journal: dict, directory: pathlib.Path) -> list[path
     written[0].write_text(json.dumps(journal, indent=1), encoding="utf-8")
     written[1].write_text("\n".join(render_all(journal["events"])) + "\n", encoding="utf-8")
     for copy in journal["logs"]:
-        path = directory / copy["name"]
-        path.write_bytes(copy_text(api, copy["name"]))
+        name = log_file_name(copy.get("name"))
+        path = directory / name
+        path.write_bytes(copy_text(api, name))
         written.append(path)
     return written
 

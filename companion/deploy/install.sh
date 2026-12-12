@@ -8,13 +8,21 @@
 state="${MIRROR_COMPANION_STATE:-$HOME/.local/state/mirror-companion}"
 model="small.en"
 gpu=1
+usage="Usage: install.sh [--state DIR] [--model NAME] [--no-gpu]"
 while [ $# -gt 0 ]; do
   case "$1" in
-    --state) state="$2"; shift 2 ;;
-    --model) model="$2"; shift 2 ;;
+    --state | --model)
+      # Without a value, "shift 2" would fail and leave $1 in place: a loop forever.
+      if [ $# -lt 2 ] || [ -z "$2" ]; then
+        echo "$1 needs a value. $usage" >&2
+        exit 2
+      fi
+      if [ "$1" = --state ]; then state="$2"; else model="$2"; fi
+      shift 2
+      ;;
     --no-gpu) gpu=0; shift ;;
     *)
-      echo "Unknown option $1. Usage: install.sh [--state DIR] [--model NAME] [--no-gpu]" >&2
+      echo "Unknown option $1. $usage" >&2
       exit 2
       ;;
   esac

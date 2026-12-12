@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import hashlib
+import http.client
 import json
 import os
 import pathlib
@@ -41,9 +42,11 @@ def executable(name: str) -> pathlib.Path:
     if found:
         return pathlib.Path(found)
     candidates: list[pathlib.Path] = []
+    # Only Windows names its platform-tools with .exe.
+    file_name = f"{name}.exe" if os.name == "nt" else name
     for variable in ("ANDROID_SDK_ROOT", "ANDROID_HOME"):
         if os.environ.get(variable):
-            candidates.append(pathlib.Path(os.environ[variable]) / "platform-tools" / f"{name}.exe")
+            candidates.append(pathlib.Path(os.environ[variable]) / "platform-tools" / file_name)
     if os.name == "nt" and os.environ.get("LOCALAPPDATA"):
         candidates.append(
             pathlib.Path(os.environ["LOCALAPPDATA"])
@@ -358,6 +361,8 @@ def wait_home_health(
                     timeout=3,
                 ) as response:
                     status = json.loads(response.read().decode("utf-8"))
+                if not isinstance(status, dict):
+                    raise ValueError("the status reply is not a JSON object")
                 reported_version = status.get("appVersion")
                 version_matches = (
                     reported_version == expected_version
@@ -371,7 +376,7 @@ def wait_home_health(
                     activity = device.shell("dumpsys", "activity", "activities")
                     if "dev.mirror.repurpose/.MainActivity" in activity:
                         return
-            except (OSError, ValueError, urllib.error.URLError) as error:
+            except (OSError, ValueError, urllib.error.URLError, http.client.HTTPException) as error:
                 last_error = error
             time.sleep(1)
         detail = f": {last_error}" if last_error else ""

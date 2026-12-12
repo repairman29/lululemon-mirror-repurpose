@@ -33,6 +33,10 @@ public final class FCastServer {
     private static final int MAX_PACKET_BYTES = 32_000;
     private static final int MAX_CLIENTS = 8;
     private static final int CLIENT_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+    /* A client whose socket takes longer than this to accept one packet has
+       stopped reading; it is closed so it cannot hold up everyone else's updates. */
+    private static final long WRITE_STALL_LIMIT_NANOS = 15_000_000_000L;
+    private static final long WATCHDOG_INTERVAL_MS = 5_000L;
 
     private static final int OPCODE_PLAY = 1;
     private static final int OPCODE_PAUSE = 2;
@@ -61,6 +65,7 @@ public final class FCastServer {
     private ServerSocket serverSocket;
     private Thread acceptThread;
     private Thread updateThread;
+    private Thread watchdogThread;
     private NsdManager.RegistrationListener registrationListener;
 
     public FCastServer(
@@ -84,12 +89,18 @@ public final class FCastServer {
         acceptThread.start();
         updateThread = new Thread(this::updateLoop, "fcast-updates");
         updateThread.start();
+        watchdogThread = new Thread(this::watchdogLoop, "fcast-watchdog");
+        watchdogThread.start();
         registerService();
         Log.i(TAG, "FCast v3 receiver listening on port " + PORT);
     }
 
     public synchronized void stop() {
         running = false;
+        if (watchdogThread != null) {
+            watchdogThread.interrupt();
+            watchdogThread = null;
+        }
         unregisterService();
         if (serverSocket != null) {
             try {
@@ -164,6 +175,26 @@ public final class FCastServer {
         }
     }
 
+    private void watchdogLoop() {
+        while (running) {
+            try {
+                Thread.sleep(WATCHDOG_INTERVAL_MS);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            long now = System.nanoTime();
+            for (ClientConnection connection : connections) {
+                if (connection.writes.stalled(now, WRITE_STALL_LIMIT_NANOS)) {
+                    Log.w(TAG, "Closing an FCast client that stopped reading");
+                    // Closing the socket ends the write that is blocked on it.
+                    connection.close();
+                    connections.remove(connection);
+                }
+            }
+        }
+    }
+
     private void broadcast(int opcode, JSONObject body) {
         for (ClientConnection connection : connections) {
             try {
@@ -233,6 +264,7 @@ public final class FCastServer {
         private final Socket socket;
         private final BufferedInputStream input;
         private final BufferedOutputStream output;
+        final WriteWatch writes = new WriteWatch();
 
         ClientConnection(Socket socket) throws IOException {
             this.socket = socket;
@@ -354,13 +386,18 @@ public final class FCastServer {
             if (size > MAX_PACKET_BYTES) {
                 throw new IOException("FCast response exceeds packet limit");
             }
-            output.write(ByteBuffer.allocate(4)
-                    .order(ByteOrder.LITTLE_ENDIAN)
-                    .putInt(size)
-                    .array());
-            output.write(opcode);
-            output.write(payload);
-            output.flush();
+            writes.begin(System.nanoTime());
+            try {
+                output.write(ByteBuffer.allocate(4)
+                        .order(ByteOrder.LITTLE_ENDIAN)
+                        .putInt(size)
+                        .array());
+                output.write(opcode);
+                output.write(payload);
+                output.flush();
+            } finally {
+                writes.end();
+            }
         }
 
         void close() {

@@ -61,7 +61,7 @@ public final class WifiProvisioner {
             return new Result(false, "Android rejected enabling Wi-Fi");
         }
 
-        String quotedSsid = quote(ssid);
+        String quotedSsid = InputValidator.wifiQuoted(ssid);
         List<WifiConfiguration> configured = wifiManager.getConfiguredNetworks();
         if (configured != null) {
             for (WifiConfiguration existing : configured) {
@@ -94,7 +94,7 @@ public final class WifiProvisioner {
         if (passphrase.matches("[0-9a-fA-F]{64}")) {
             configuration.preSharedKey = passphrase;
         } else {
-            configuration.preSharedKey = quote(passphrase);
+            configuration.preSharedKey = InputValidator.wifiQuoted(passphrase);
         }
         configuration.allowedKeyManagement.set(WifiConfiguration.KeyMgmt.WPA_PSK);
 
@@ -128,7 +128,7 @@ public final class WifiProvisioner {
         if (configured == null) {
             return false;
         }
-        String quotedSsid = quote(ssid);
+        String quotedSsid = InputValidator.wifiQuoted(ssid);
         for (WifiConfiguration network : configured) {
             if (quotedSsid.equals(network.SSID)) {
                 return wifiManager.enableNetwork(network.networkId, true)
@@ -195,9 +195,5 @@ public final class WifiProvisioner {
                 value >> 8 & 0xff,
                 value >> 16 & 0xff,
                 value >> 24 & 0xff);
-    }
-
-    private static String quote(String value) {
-        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 }

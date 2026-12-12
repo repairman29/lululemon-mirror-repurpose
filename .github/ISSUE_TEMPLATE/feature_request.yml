@@ -1,0 +1,90 @@
+name: Feature request
+description: Suggest a new capability or an improvement for Mirror Home, the companion, or the tooling.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea. This project keeps a deliberately narrow, owner-controlled scope: allowlisted capabilities instead of shells or arbitrary file access, a tested rollback before any privileged change, and Android 6 / API 23 compatibility. See [CONTRIBUTING.md](../blob/HEAD/CONTRIBUTING.md).
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Before you file
+      options:
+        - label: I searched existing issues and discussions for this idea.
+          required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - Dashboard / display
+        - Browser controls and pairing
+        - Wi-Fi provisioning
+        - Media playback or casting
+        - Background videos
+        - Voice
+        - Companion (assistant or MCP server)
+        - OTA updates and rollback
+        - System Helper / kiosk
+        - USB tooling (tools/)
+        - New hardware profile
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should happen? API shapes, UI sketches, or example commands are welcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds you use now, or other approaches you rejected and why.
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Safety and scope
+      description: Tick those that apply. Requests that need privileged access are welcome but need extra care.
+      options:
+        - label: Works with Mirror Home alone (no System Helper or OTA Supervisor required).
+        - label: Needs privileged access (System Helper, device owner, or ADB).
+        - label: Adds or changes a network-facing endpoint or credential.
+        - label: Needs a new hardware profile (include the build fingerprint and rear-label FCC ID below).
+
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Hardware details (if relevant)
+      description: "For new hardware profiles: `adb shell getprop ro.build.fingerprint`, the rear-label FCC ID, and the SoC. Do not include serial numbers."
+      render: text
+
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you help build or test it?
+      options:
+        - Yes, I can open a pull request
+        - Yes, I can test on my Mirror
+        - "No"
+    validations:
+      required: true

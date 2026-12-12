@@ -1,0 +1,177 @@
+name: Bug report (hardware triage)
+description: Report a problem with Mirror Home, the companion, OTA, or device tooling on a real Mirror.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Hardware problems are only actionable when we know **exactly** which unit and build you have, so please fill in every required field.
+
+        **Security vulnerabilities do not belong here.** Follow [SECURITY.md](../blob/HEAD/SECURITY.md) instead.
+
+        **Redact before posting:** pairing codes, bearer tokens, the companion `secret` / `mcp.key`, OTA or background-video bootstrap values, Wi-Fi passphrases, ADB keys, device serial numbers, and MAC addresses.
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Before you file
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I redacted tokens, codes, passwords, serial numbers, and MAC addresses from everything below.
+          required: true
+        - label: This is not a security vulnerability (those go through SECURITY.md).
+          required: true
+
+  - type: input
+    id: fcc_id
+    attributes:
+      label: FCC ID from the rear label
+      description: "Printed on the label on the back of the Mirror (for example `FCC ID: XXXXX-XXXXX`). Write `unreadable` if the label is missing. Do not include the serial number."
+      placeholder: "FCC ID: ..."
+    validations:
+      required: true
+
+  - type: input
+    id: build_fingerprint
+    attributes:
+      label: Android build fingerprint
+      description: "Output of `adb shell getprop ro.build.fingerprint`. The supported profile is `mirror/mirror/msm8916_64:6.0.1/IFC-6309-2.0-MIR/329:user/release-keys`. It is also in `device` of `GET /api/v1/health`. Write `no ADB` if you cannot get it."
+      placeholder: mirror/mirror/msm8916_64:6.0.1/IFC-6309-2.0-MIR/329:user/release-keys
+    validations:
+      required: true
+
+  - type: input
+    id: mirror_home_version
+    attributes:
+      label: Mirror Home version
+      description: "`appVersion` and `versionCode` from **Settings** in the controls or from `GET /api/v1/health`. Write `not installed` if the problem happens before installation."
+      placeholder: "e.g. 1.4.0 (versionCode 140)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: build_type
+    attributes:
+      label: How Mirror Home was built and installed
+      options:
+        - Release APK from GitHub Releases
+        - Owner-signed release build from source
+        - Debug build from source
+        - Updated through the LAN OTA Supervisor
+        - Not installed yet
+        - Not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected area
+      multiple: true
+      options:
+        - Display / dashboard on the glass
+        - Display sleep, wake, or schedules
+        - Pairing or browser controls
+        - Wi-Fi provisioning or Wi-Fi Direct setup network
+        - Media playback or FCast casting
+        - Background videos
+        - Voice commands
+        - Companion (assistant or MCP server)
+        - OTA Supervisor / LAN updates / rollback
+        - System Helper / default HOME
+        - USB tooling (tools/, ADB, scrcpy)
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: display_symptoms
+    attributes:
+      label: Display symptoms
+      description: Tick everything you see on the glass. Leave blank if the display is unaffected.
+      options:
+        - label: Black or blank glass while the device is powered and reachable
+        - label: Dashboard frozen, stale, or not repainting after sleep/wake
+        - label: Stock MIRROR launcher showing instead of Mirror Home
+        - label: Boot loop or repeated restarts
+        - label: Flicker, tearing, wrong brightness, or wrong orientation
+        - label: Pairing code or setup QR code not shown
+        - label: Video or cast plays audio only, stutters, or never starts
+
+  - type: dropdown
+    id: companion_state
+    attributes:
+      label: Companion state
+      description: Only if you run the optional companion server.
+      options:
+        - I do not use the companion
+        - Companion runs; assistant answers are wrong or missing
+        - Companion runs; Mirror says it cannot reach the companion
+        - Companion says the Mirror refused its token
+        - MCP clients cannot connect or are refused
+        - Companion fails to start (config or provider error)
+        - Other (describe below)
+    validations:
+      required: true
+
+  - type: input
+    id: companion_version
+    attributes:
+      label: Companion version and host
+      description: "Commit (`git rev-parse --short HEAD` in `companion/`), Node.js version, and host OS. Leave blank if you do not use the companion."
+      placeholder: "e.g. 1a2b3c4, Node 22.11, Ubuntu 24.04"
+
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The exact command, API call, or UI path, in order.
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Often
+        - Rarely
+        - Once
+    validations:
+      required: true
+
+  - type: textarea
+    id: health
+    attributes:
+      label: Health report and logs
+      description: |
+        Relevant parts of `GET /api/v1/health` (especially `process`, `device`, `activity`, and `wifi`), `GET /api/v1/journal`, `adb logcat` excerpts, or companion output. Redact tokens, addresses you consider private, serials, and MAC addresses.
+      render: text
+
+  - type: textarea
+    id: recovery
+    attributes:
+      label: Current device state and recovery tried
+      description: Is the Mirror currently usable? Did you roll back, reboot, or restore the stock launcher? Note anything you changed since it last worked.
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Network setup (VLAN, mesh, Wi-Fi band), photos of the glass, or related issues.

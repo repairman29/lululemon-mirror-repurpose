@@ -21,8 +21,29 @@ public final class InputValidator {
         if (passphrase.matches("[0-9a-fA-F]{64}")) {
             return true;
         }
+        // A passphrase is printable text (IEEE 802.11i). wpa_supplicant writes it
+        // into its configuration file between quotes and unescaped, so a line
+        // break or other control character would end that line early.
+        for (int index = 0; index < passphrase.length(); index++) {
+            char character = passphrase.charAt(index);
+            if (character < 0x20 || character == 0x7f) {
+                return false;
+            }
+        }
         int length = passphrase.getBytes(StandardCharsets.UTF_8).length;
         return length >= 8 && length <= 63;
+    }
+
+    /**
+     * An SSID or passphrase as Android's {@code WifiConfiguration} wants it:
+     * between double quotes, as it is. Android takes off the outer quotes and
+     * uses what is between them byte for byte (the SSID hex-encoded, the
+     * passphrase up to the last quote), and it hands SSIDs back the same way,
+     * so escaping a backslash or quote here would change the network's name
+     * or key and no longer match the network once saved.
+     */
+    public static String wifiQuoted(String value) {
+        return "\"" + value + "\"";
     }
 
     public static boolean validDashboardUrl(String value) {

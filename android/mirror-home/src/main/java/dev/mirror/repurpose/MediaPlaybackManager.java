@@ -233,26 +233,35 @@ public final class MediaPlaybackManager implements Player.Listener, AnalyticsLis
     }
 
     public void seek(double seconds) {
+        if (!PlaybackValues.usable(seconds)) {
+            return;
+        }
         runOnMain(() -> {
             if (mode == Mode.PRESENTATION) {
-                player.seekTo(Math.max(0L, secondsToMillis(seconds)));
+                player.seekTo(PlaybackValues.positionMillis(seconds));
             }
         });
     }
 
     public void setVolume(double volume) {
+        if (!PlaybackValues.usable(volume)) {
+            return;
+        }
         runOnMain(() -> {
             if (mode == Mode.PRESENTATION) {
-                player.setVolume(clamp((float) volume, 0f, 1f));
+                player.setVolume(PlaybackValues.volume(volume, 1f));
             }
         });
     }
 
     public void setSpeed(double speed) {
+        if (Double.isNaN(speed)) {
+            return;
+        }
         runOnMain(() -> {
             if (mode == Mode.PRESENTATION) {
                 player.setPlaybackParameters(
-                        new PlaybackParameters(clamp((float) speed, 0.25f, 4f)));
+                        new PlaybackParameters(PlaybackValues.speed(speed, 1f)));
             }
         });
     }
@@ -401,10 +410,10 @@ public final class MediaPlaybackManager implements Player.Listener, AnalyticsLis
                         .createMediaSource(item.build());
         player.setMediaSource(
                 source,
-                Math.max(0L, secondsToMillis(request.startSeconds)));
-        player.setVolume(clamp((float) request.volume, 0f, 1f));
+                PlaybackValues.positionMillis(request.startSeconds));
+        player.setVolume(PlaybackValues.volume(request.volume, 1f));
         player.setPlaybackParameters(
-                new PlaybackParameters(clamp((float) request.speed, 0.25f, 4f)));
+                new PlaybackParameters(PlaybackValues.speed(request.speed, 1f)));
         player.prepare();
         player.play();
         notifyStateChanged();
@@ -689,13 +698,5 @@ public final class MediaPlaybackManager implements Player.Listener, AnalyticsLis
         } catch (JSONException ignored) {
         }
         return result;
-    }
-
-    private static long secondsToMillis(double seconds) {
-        return (long) (seconds * 1000.0);
-    }
-
-    private static float clamp(float value, float minimum, float maximum) {
-        return Math.max(minimum, Math.min(maximum, value));
     }
 }

@@ -21,6 +21,29 @@ public final class InputValidatorTest {
     }
 
     @Test
+    public void rejectsPassphrasesThatWouldBreakTheSupplicantConfiguration() {
+        assertFalse(InputValidator.validWpaPassphrase("password\nssid=\"x\""));
+        assertFalse(InputValidator.validWpaPassphrase("password\r1234"));
+        assertFalse(InputValidator.validWpaPassphrase("pass\u0000word"));
+        assertFalse(InputValidator.validWpaPassphrase("pass\u007fword"));
+        assertTrue(InputValidator.validWpaPassphrase("p@ss \\ \"word\";,:"));
+        assertTrue(InputValidator.validWpaPassphrase("caf\u00e9-mirror-ok"));
+    }
+
+    @Test
+    public void quotesWifiValuesWithoutEscapingThem() {
+        // Android uses what is between the outer quotes byte for byte, and
+        // reports SSIDs back the same way (see WifiProvisioner.cleanSsid).
+        assertEquals("\"Home WiFi\"", InputValidator.wifiQuoted("Home WiFi"));
+        assertEquals("\"Jo's \"cafe\"\"", InputValidator.wifiQuoted("Jo's \"cafe\""));
+        assertEquals("\"back\\slash\"", InputValidator.wifiQuoted("back\\slash"));
+        String passphrase = "c0rrect\\horse\"battery";
+        String quoted = InputValidator.wifiQuoted(passphrase);
+        assertEquals(passphrase, quoted.substring(1, quoted.length() - 1));
+        assertEquals(passphrase.length() + 2, quoted.length());
+    }
+
+    @Test
     public void validatesDashboardUrls() {
         assertTrue(InputValidator.validDashboardUrl(""));
         assertTrue(InputValidator.validDashboardUrl("http://192.168.1.10:8123/dashboard"));
